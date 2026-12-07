@@ -6,11 +6,37 @@ import hashlib
 import hmac
 import json
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, cast
 
 from .exceptions import InvalidPayloadError
 from .lifecycle import Cancellation, Payout, Refund
 from .models import Transaction
+
+
+def _encode_float(value: float) -> str:
+    if value == 0:
+        return "0"
+    text = repr(value)
+    if 1e-6 <= abs(value) < 1e21:
+        text = format(Decimal(text), "f")
+        return text.rstrip("0").rstrip(".") if "." in text else text
+    mantissa, _, exponent = text.partition("e")
+    return f"{mantissa.removesuffix('.0')}e{exponent[0]}{int(exponent[1:])}"
+
+
+def _encode(value: Any) -> str:
+    if isinstance(value, float):
+        return _encode_float(value)
+    if isinstance(value, dict):
+        items = (
+            f"{json.dumps(key, ensure_ascii=False)}:{_encode(item)}"
+            for key, item in value.items()
+        )
+        return "{" + ",".join(items) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(_encode(item) for item in value) + "]"
+    return json.dumps(value, ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -508,9 +534,7 @@ class WebhookHandler:
             "meta": self._sort_maps(event.raw_meta),
         }
 
-        encoded = json.dumps(
-            payload_without_security, separators=(",", ":"), ensure_ascii=False
-        )
+        encoded = _encode(payload_without_security)
         for char in ("<", ">", "&", "\u2028", "\u2029"):
             encoded = encoded.replace(char, f"\\u{ord(char):04x}")
         computed = (

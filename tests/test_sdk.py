@@ -231,6 +231,28 @@ class SdkTests(unittest.TestCase):
         self.assertNotIn("entitlements", ManagedCheckout(**base).to_dict())
         self.assertEqual(ManagedCheckout(**base, entitlements=["pro"]).to_dict()["entitlements"], ["pro"])
 
+    def test_signature_matches_go_float_encoding(self):
+        secret = "whsec"
+        encoded = (
+            '{"id":"e","type":"payment.updated","source":"payment","timestamp":"t",'
+            '"data":{"a":2e-7,"big":1e+21,"i":10,"mid":0.00001,"n":100.5,"z":0},"meta":{}}'
+        )
+        signed = {
+            "id": "e",
+            "type": "payment.updated",
+            "source": "payment",
+            "timestamp": "t",
+            "data": {"a": 2e-07, "big": 1e21, "mid": 1e-5, "n": 100.5, "i": 10, "z": 0.0},
+            "meta": {},
+            "security": {
+                "algorithm": "HMAC-SHA256",
+                "signature": "sha256="
+                + hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest(),
+            },
+        }
+        handler = TinkerClient("pk", "sk", session=FakeSession()).webhooks()
+        self.assertTrue(handler.verify_signature(signed, secret))
+
 
 if __name__ == "__main__":
     unittest.main()
