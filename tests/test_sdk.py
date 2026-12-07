@@ -3,7 +3,7 @@ import hmac
 import json
 import unittest
 
-from tinker import TinkerClient
+from tinker import ManagedCheckout, TinkerClient
 
 
 class FakeResponse:
@@ -37,6 +37,7 @@ class FakeSession:
 
     def request(self, method, url, headers=None, json=None, timeout=None):
         self.calls.append((method, url, json))
+        self.last_headers = headers
         return FakeResponse(
             200,
             {
@@ -150,6 +151,85 @@ class SdkTests(unittest.TestCase):
             )
             self.assertEqual(event.data.country, country)
             self.assertEqual(event.data.status, "authorised")
+
+    def test_dispute_webhooks_parse_both_shapes(self):
+        handler = TinkerClient("pk", "sk", session=FakeSession()).webhooks()
+
+        def make(kind, data):
+            return handler.handle(
+                {"id": "e", "type": kind, "source": "dispute", "timestamp": "t", "data": data}
+            )
+
+        opened = make(
+            "dispute.opened",
+            {
+                "dispute_case_id": "d1",
+                "occurred_at": "2026-12-07T10:00:00Z",
+                "normalized_case_status": "open",
+                "deadline_at": None,
+                "amount_minor": 5000,
+                "currency": "KES",
+            },
+        )
+        self.assertTrue(opened.is_dispute_event())
+        self.assertEqual(
+            (opened.data.dispute_case_id, opened.data.amount_minor, opened.data.deadline_at),
+            ("d1", 5000, None),
+        )
+        pending = make(
+            "dispute.accept_pending",
+            {
+                "dispute_case_id": "d1",
+                "submission_id": "s1",
+                "submission_type": "accept",
+                "submission_status": "pending",
+                "normalized_case_status": "open",
+            },
+        )
+        self.assertEqual(pending.data.submission_id, "s1")
+        self.assertIsNone(pending.data.amount_minor)
+
+    def test_payment_webhook_keeps_refund_and_managed_fields(self):
+        handler = TinkerClient("pk", "sk", session=FakeSession()).webhooks()
+
+        def make(data):
+            return handler.handle(
+                {"id": "e", "type": "payment.updated", "source": "payment", "timestamp": "t", "data": data}
+            ).data
+
+        refunded = make({"id": "p", "refunded_amount": 40, "refund": {"id": "r1"}})
+        self.assertEqual((refunded.refunded_amount, refunded.refund["id"]), (40.0, "r1"))
+        managed = make(
+            {"payment_id": "p9", "subscription_id": "s1", "external_customer_id": "c1"}
+        )
+        self.assertEqual(
+            (managed.id, managed.subscription_id, managed.external_customer_id),
+            ("p9", "s1", "c1"),
+        )
+
+    def test_initiate_sends_optional_idempotency_key(self):
+        session = FakeSession()
+        transactions = TinkerClient("pk", "sk", session=session).transactions()
+        transactions.initiate({"amount": 1}, "key-1")
+        self.assertEqual(session.last_headers["Idempotency-Key"], "key-1")
+        transactions.initiate({"amount": 1})
+        self.assertNotIn("Idempotency-Key", session.last_headers)
+        with self.assertRaises(ValueError):
+            transactions.initiate({"amount": 1}, " ")
+
+    def test_subscription_ids_are_escaped_and_checkout_sends_entitlements(self):
+        session = FakeSession()
+        subscriptions = TinkerClient("pk", "sk", session=session).subscriptions()
+        subscriptions.cancel("a/b")
+        subscriptions.uncancel("a/b")
+        self.assertTrue(session.calls[-2][1].endswith("/subscriptions/a%2Fb/cancel"))
+        self.assertTrue(session.calls[-1][1].endswith("/subscriptions/a%2Fb/uncancel"))
+        base = dict(
+            external_customer_id="c", email="e@x.com", name="n", currency="USD",
+            unit_amount=1, quantity=1, interval="month", return_url="https://x.com", idempotency_key="k",
+        )
+        self.assertNotIn("entitlements", ManagedCheckout(**base).to_dict())
+        self.assertEqual(ManagedCheckout(**base, entitlements=["pro"]).to_dict()["entitlements"], ["pro"])
 
 
 if __name__ == "__main__":

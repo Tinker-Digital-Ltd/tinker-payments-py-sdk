@@ -138,11 +138,16 @@ class PaymentEventData:
     created_at: str
     paid_at: str | None
     country: str | None = None
+    refunded_amount: float | None = None
+    refund: dict[str, Any] | None = None
+    subscription_id: str | None = None
+    external_customer_id: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PaymentEventData:
+        refund = data.get("refund")
         return cls(
-            id=str(data.get("id", "")),
+            id=str(data.get("id") or data.get("payment_id") or ""),
             status=str(data.get("status", "pending")),
             reference=str(data.get("reference", "")),
             amount=float(data.get("amount", 0)),
@@ -151,6 +156,40 @@ class PaymentEventData:
             created_at=str(data.get("created_at", "")),
             paid_at=str(data["paid_at"]) if data.get("paid_at") is not None else None,
             country=str(data["country"]) if data.get("country") else None,
+            refunded_amount=float(data["refunded_amount"])
+            if isinstance(data.get("refunded_amount"), (int, float))
+            else None,
+            refund=refund if isinstance(refund, dict) else None,
+            subscription_id=_opt(data, "subscription_id"),
+            external_customer_id=_opt(data, "external_customer_id"),
+        )
+
+
+@dataclass(frozen=True)
+class DisputeEventData:
+    dispute_case_id: str
+    normalized_case_status: str
+    occurred_at: str | None = None
+    deadline_at: str | None = None
+    amount_minor: int | None = None
+    currency: str | None = None
+    submission_id: str | None = None
+    submission_type: str | None = None
+    submission_status: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DisputeEventData:
+        amount = data.get("amount_minor")
+        return cls(
+            dispute_case_id=str(data.get("dispute_case_id", "")),
+            normalized_case_status=str(data.get("normalized_case_status", "")),
+            occurred_at=_opt(data, "occurred_at"),
+            deadline_at=_opt(data, "deadline_at"),
+            amount_minor=int(amount) if isinstance(amount, (int, float)) else None,
+            currency=_opt(data, "currency"),
+            submission_id=_opt(data, "submission_id"),
+            submission_type=_opt(data, "submission_type"),
+            submission_status=_opt(data, "submission_status"),
         )
 
 
@@ -305,6 +344,7 @@ class WebhookEvent:
         | OnboardingEventData
         | EntitlementEventData
         | CustomerEventData
+        | DisputeEventData
     )
     meta: WebhookMeta
     security: WebhookSecurity
@@ -329,6 +369,7 @@ class WebhookEvent:
             | OnboardingEventData
             | EntitlementEventData
             | CustomerEventData
+            | DisputeEventData
         )
 
         if source == "entitlement" or (
@@ -337,6 +378,8 @@ class WebhookEvent:
             event_data = EntitlementEventData.from_dict(raw_data)
         elif source == "customer":
             event_data = CustomerEventData.from_dict(raw_data)
+        elif source == "dispute":
+            event_data = DisputeEventData.from_dict(raw_data)
         elif source == "payment" and str(payload.get("type", "")).startswith(
             "checkout.cancellation.updated."
         ):
@@ -390,6 +433,9 @@ class WebhookEvent:
         return self.source == "payment" and self.type.startswith(
             "checkout.cancellation.updated."
         )
+
+    def is_dispute_event(self) -> bool:
+        return self.source == "dispute"
 
     def is_onboarding_event(self) -> bool:
         return self.source == "onboarding"

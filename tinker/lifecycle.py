@@ -54,6 +54,7 @@ class _RefundCapabilityRequired(TypedDict):
     max_amount: float
     review_required: bool
     execution: str
+    partial_execution: str
 
 
 class RefundCapability(_RefundCapabilityRequired, total=False):
@@ -75,8 +76,12 @@ class RefundResult(TypedDict):
 
 class _PaymentDetailRequired(TypedDict):
     id: str
+    gateway: str
+    payment_reference: str
+    merchant_reference: str
     status: str
     amount: float
+    refunded_amount: float
     currency: str
 
 

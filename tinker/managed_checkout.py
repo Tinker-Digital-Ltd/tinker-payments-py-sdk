@@ -24,11 +24,14 @@ class ManagedCheckout:
     idempotency_key: str
     trial_days: int = 0
     trial_end: Optional[datetime] = None
+    entitlements: Optional[list[str]] = None
 
     def to_dict(self) -> dict[str, Any]:
         body = asdict(self)
         if self.trial_days <= 0:
             del body["trial_days"]
+        if not self.entitlements:
+            del body["entitlements"]
         if self.trial_end is None:
             del body["trial_end"]
         else:

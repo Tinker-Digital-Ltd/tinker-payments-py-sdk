@@ -122,8 +122,13 @@ class BaseManager:
 
 
 class TransactionManager(BaseManager):
-    def initiate(self, payload: dict[str, Any]) -> Transaction:
-        response = self._request("POST", endpoints.PAYMENT_INITIATE_PATH, payload)
+    def initiate(self, payload: dict[str, Any], key: str | None = None) -> Transaction:
+        response = self._request(
+            "POST",
+            endpoints.PAYMENT_INITIATE_PATH,
+            payload,
+            None if key is None else idempotency_headers(key),
+        )
         if not isinstance(response, dict):
             response = {"value": response}
         return Transaction.from_dict(response)
@@ -336,12 +341,17 @@ class SubscriptionManager(BaseManager):
         return response if isinstance(response, dict) else {"value": response}
 
     def cancel(self, subscription_id: str) -> dict[str, Any]:
-        endpoint = f"{endpoints.SUBSCRIPTION_BASE_PATH}/{subscription_id}/cancel"
+        endpoint = (
+            f"{endpoints.SUBSCRIPTION_BASE_PATH}/{quote(subscription_id, safe='')}/cancel"
+        )
         response = self._request("POST", endpoint)
         return response if isinstance(response, dict) else {"value": response}
 
     def uncancel(self, subscription_id: str) -> dict[str, Any]:
-        endpoint = f"{endpoints.SUBSCRIPTION_BASE_PATH}/{subscription_id}/uncancel"
+        endpoint = (
+            f"{endpoints.SUBSCRIPTION_BASE_PATH}/{quote(subscription_id, safe='')}"
+            "/uncancel"
+        )
         response = self._request("POST", endpoint)
         return response if isinstance(response, dict) else {"value": response}
 
