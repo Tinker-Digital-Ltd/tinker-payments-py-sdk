@@ -72,6 +72,11 @@ def _opt(data: dict[str, Any], key: str) -> str | None:
     return str(data[key]) if data.get(key) is not None else None
 
 
+def _int(data: dict[str, Any], key: str) -> int | None:
+    value = data.get(key)
+    return int(value) if isinstance(value, (int, float)) else None
+
+
 def _ids(data: dict[str, Any], key: str = "entitlement_ids") -> list[str]:
     value = data.get(key)
     return [str(item) for item in value] if isinstance(value, list) else []
@@ -168,6 +173,11 @@ class PaymentEventData:
     refund: dict[str, Any] | None = None
     subscription_id: str | None = None
     external_customer_id: str | None = None
+    observation_id: str | None = None
+    attempt_id: str | None = None
+    operation_id: str | None = None
+    refunded_minor: int | None = None
+    chargeback: bool | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PaymentEventData:
@@ -188,6 +198,11 @@ class PaymentEventData:
             refund=refund if isinstance(refund, dict) else None,
             subscription_id=_opt(data, "subscription_id"),
             external_customer_id=_opt(data, "external_customer_id"),
+            observation_id=_opt(data, "observation_id"),
+            attempt_id=_opt(data, "attempt_id"),
+            operation_id=_opt(data, "operation_id"),
+            refunded_minor=_int(data, "refunded_minor"),
+            chargeback=data.get("chargeback"),
         )
 
 
@@ -202,16 +217,17 @@ class DisputeEventData:
     submission_id: str | None = None
     submission_type: str | None = None
     submission_status: str | None = None
+    amount_exponent: int | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DisputeEventData:
-        amount = data.get("amount_minor")
         return cls(
             dispute_case_id=str(data.get("dispute_case_id", "")),
             normalized_case_status=str(data.get("normalized_case_status", "")),
             occurred_at=_opt(data, "occurred_at"),
             deadline_at=_opt(data, "deadline_at"),
-            amount_minor=int(amount) if isinstance(amount, (int, float)) else None,
+            amount_minor=_int(data, "amount_minor"),
+            amount_exponent=_int(data, "amount_exponent"),
             currency=_opt(data, "currency"),
             submission_id=_opt(data, "submission_id"),
             submission_type=_opt(data, "submission_type"),
@@ -248,6 +264,8 @@ class SubscriptionEventData:
     original_transaction_id: str | None = None
     previous_product_id: str | None = None
     previous_expiration_at: str | None = None
+    quantity: int | None = None
+    unit_amount_minor: int | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SubscriptionEventData:
@@ -296,6 +314,8 @@ class SubscriptionEventData:
             original_transaction_id=_opt(data, "original_transaction_id"),
             previous_product_id=_opt(data, "previous_product_id"),
             previous_expiration_at=_opt(data, "previous_expiration_at"),
+            quantity=_int(data, "quantity"),
+            unit_amount_minor=_int(data, "unit_amount_minor"),
         )
 
 
@@ -309,6 +329,7 @@ class InvoiceEventData:
     subscription_id: str
     created_at: str
     paid_at: str | None
+    external_customer_id: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InvoiceEventData:
@@ -321,6 +342,7 @@ class InvoiceEventData:
             subscription_id=str(data.get("subscription_id", "")),
             created_at=str(data.get("created_at", "")),
             paid_at=str(data["paid_at"]) if data.get("paid_at") is not None else None,
+            external_customer_id=_opt(data, "external_customer_id"),
         )
 
 

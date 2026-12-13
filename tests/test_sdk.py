@@ -4,6 +4,7 @@ import json
 import unittest
 
 from tinker import ManagedCheckout, TinkerClient
+from tinker.exceptions import ApiError
 
 
 class FakeResponse:
@@ -53,6 +54,45 @@ class FakeSession:
 
 
 class SdkTests(unittest.TestCase):
+    def test_contract_webhook_fields(self):
+        handler = TinkerClient("pk_test_123", "sk_test_123", session=FakeSession()).webhooks()
+        cases = (
+            ("dispute", "dispute.opened", {"amount_minor": 1500, "amount_exponent": 3}),
+            (
+                "payment",
+                "payment.updated",
+                {
+                    "observation_id": "o",
+                    "attempt_id": "a",
+                    "operation_id": "p",
+                    "refunded_minor": 0,
+                    "chargeback": False,
+                },
+            ),
+            ("subscription", "subscription.renewed", {"quantity": 2, "unit_amount_minor": 2500}),
+            ("invoice", "invoice.paid", {"external_customer_id": "c"}),
+        )
+        for source, event_type, data in cases:
+            event = handler.handle({"source": source, "type": event_type, "data": data})
+            for key, value in data.items():
+                self.assertEqual(getattr(event.data, key), value, key)
+
+    def test_authentication_failure_keeps_response_context(self):
+        class Failing(FakeSession):
+            def post(self, url, data=None, headers=None, timeout=None):
+                response = FakeResponse(429, {"error": {"code": "RATE_LIMITED"}})
+                response.headers = {"Retry-After": "5"}
+                return response
+
+        client = TinkerClient("pk_test_123", "sk_test_123", session=Failing())
+        with self.assertRaises(ApiError) as raised:
+            client.transactions().refunds("p")
+        error = raised.exception
+        self.assertEqual(
+            (error.http_status, error.error_code, error.retry_after),
+            (429, "RATE_LIMITED", "5"),
+        )
+
     def test_sandbox_url_resolution(self):
         client = TinkerClient("pk_test_123", "sk_test_123", session=FakeSession())
         self.assertEqual(

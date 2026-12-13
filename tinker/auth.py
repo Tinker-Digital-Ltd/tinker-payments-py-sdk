@@ -60,11 +60,21 @@ class AuthenticationManager:
                 },
                 timeout=30,
             )
-            result = response.json() if response.text else {}
-            auth_data = self._extract_auth_data(result)
+            try:
+                result = response.json() if response.text else {}
+            except ValueError:
+                if response.status_code < 400:
+                    raise
+                result = {}
 
             if response.status_code >= 400:
-                raise ApiError(self._extract_error_message(result))
+                raise ApiError(
+                    self._extract_error_message(result),
+                    http_status=response.status_code,
+                    details=result,
+                    headers=getattr(response, "headers", {}),
+                )
+            auth_data = self._extract_auth_data(result)
 
             token = auth_data.get("token")
             if not token:

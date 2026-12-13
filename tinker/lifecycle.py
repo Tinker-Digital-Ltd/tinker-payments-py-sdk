@@ -55,6 +55,7 @@ class _RefundCapabilityRequired(TypedDict):
     review_required: bool
     execution: str
     partial_execution: str
+    amount_decimals: int
 
 
 class RefundCapability(_RefundCapabilityRequired, total=False):
@@ -90,6 +91,16 @@ class PaymentDetail(_PaymentDetailRequired, total=False):
     refundable_amount: float
     refund_capability: RefundCapability
     refunds: list[Refund]
+    app_id: str
+    channel: str
+    customer_email: str
+    customer_phone: str
+    return_url: str
+    metadata: dict[str, object]
+    environment: str
+    paid_at: str | None
+    created_at: str
+    updated_at: str
 
 
 class _PayoutMethodRequired(TypedDict):

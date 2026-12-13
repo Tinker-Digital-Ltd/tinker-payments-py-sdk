@@ -320,7 +320,7 @@ Supply a stable `Idempotency-Key` for every refund, payout or cancellation reque
 
 A refund's `pending_review`/`approved` state and a payout's `pending_approval`/`approved` state are not completion. Only `refunded`, `paid` or provider-confirmed `cancelled` establishes completion. Preserve cancellation `outcome_unknown` and poll by ID; do not blindly submit another request. An unsupported feature raises HTTP 422 `FEATURE_NOT_SUPPORTED` as `FeatureNotSupportedError` (an `ApiError`) with `gateway`, `feature` and `alternatives`. Lifecycle conflicts use HTTP 409; replaying a persisted rejection retains its 422/409 result.
 
-Refund history includes refundable amounts and `refund_capability`. Cancellation history includes `capability`, the newest 100 requests and `has_more`; retrieve older known requests by ID. Payout listing accepts `page`, `per_page` (maximum 100), `status` and `currency`. Reads are scoped to the app; payout reads show only requests attributed to that app.
+Refund history includes refundable amounts and `refund_capability` (`amount_decimals` is the currency's decimal places). Cancellation history includes `capability`, the newest 100 requests and `has_more`; retrieve older known requests by ID. Payout listing accepts `page`, `per_page` (maximum 100), `status` and `currency`. Reads are scoped to the app; payout reads show only requests attributed to that app.
 
 ```python
 tx = client.transactions()
@@ -354,7 +354,7 @@ transaction = event.to_transaction()  # None for setup/lifecycle events
 
 Verify the signature before consuming fields or converting the event to a transaction; reuse the parsed event rather than reading the request body twice. Deduplicate by event ID. The SDK verifies HMAC-SHA256 over the envelope excluding `security`, using the server's field order, map ordering and escaping.
 
-After verification, acknowledge `setup.webhook_test` (`source: onboarding`) with HTTP 200, 202 or 204; it needs no payment lookup or fulfillment. The signed lifecycle events `refund.updated.v1`, `withdrawal.updated.v1` and `checkout.cancellation.updated.v1` carry `data.resource` with `source: payment`. Their typed resources never convert into payment transactions. Poll request IDs if delivery is delayed.
+After verification, acknowledge `setup.webhook_test` (`source: onboarding`) with HTTP 200, 202 or 204; it needs no payment lookup or fulfillment. The signed lifecycle events `refund.updated.v1`, `withdrawal.updated.v1` and `checkout.cancellation.updated.v1` carry `data.resource` with `source: payment`. Their typed resources never convert into payment transactions. Poll request IDs if delivery is delayed. A dispute amount is `amount_minor / 10^amount_exponent`; do not assume two decimals.
 
 ## Errors and response metadata
 
