@@ -1,8 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-13
 
-- Requires the next backend release.
 - A promotional grant with neither `duration` nor `end_time` sends `lifetime: true`; the API now rejects an empty body.
 - `subscriptions().list` takes optional `limit` and `status`; `products().list` takes `limit` and `type`.
 - `RefundCapability.amount_decimals`; dispute `amount_exponent`; more `PaymentDetail` fields; payment, subscription and invoice webhook data add the remaining contract fields.
