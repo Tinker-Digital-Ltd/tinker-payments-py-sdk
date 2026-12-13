@@ -336,10 +336,10 @@ try:
     result = tx.cancel_checkout(unpaid_payment_id, {"reason": "Customer left checkout"}, "cancel-order-42")
     print(tx.get_cancellation(unpaid_payment_id, result["cancellation"]["id"])["status"])
 except ApiError as error:  # from tinker.exceptions import ApiError
-    print(error.error_code, error.details)
+    print(error.error_code, error.error_details)
 ```
 
-`transactions()` also exposes `refunds`, `get_refund` and `cancellations`; `payouts().list()` accepts typed pagination filters. The public `tinker.lifecycle` module provides TypedDict request/result/resource schemas and Literal status/reason types. Client stubs expose the new manager; `ApiError.details` is the API `error.details`.
+`transactions()` also exposes `refunds`, `get_refund` and `cancellations`; `payouts().list()` accepts typed pagination filters. The public `tinker.lifecycle` module provides TypedDict request/result/resource schemas and Literal status/reason types. Client stubs expose the new manager; `ApiError.error_details` is the API `error.details`; `details`, the complete envelope, is deprecated.
 
 Cancellation resources expose `payment_conflict` when later successful payment evidence conflicts with expiry. Treat successful payment as authoritative and use the refund workflow where appropriate.
 
@@ -358,13 +358,13 @@ After verification, acknowledge `setup.webhook_test` (`source: onboarding`) with
 
 ## Errors and response metadata
 
-API errors retain `http_status`, `error_code`, `provider_code`, `request_id`, `retry_after`, `outcome` and the API `error.details` in `details`. Request IDs prefer the response body over `X-Request-ID`; `Retry-After` remains its original string. Non-JSON HTTP failures retain status/headers and an uncertain outcome. Only an explicit `not_applied` outcome confirms no mutation. Managers unwrap response `data`; use `get_last_meta()` for request metadata and `client.get_last_auth_meta()` for authentication metadata. While an `initiate` with the same key is still processing, the transaction carries `operation_id` and `execution_status`; retry with the same key. A non-JSON success response or an invalid key raises `InvalidPayloadError`.
+API errors retain `http_status`, `error_code`, `provider_code`, `request_id`, `retry_after`, `outcome` and the API `error.details` in `error_details` (`details`, the whole body, is deprecated). Request IDs prefer the response body over `X-Request-ID`; `Retry-After` remains its original string. Non-JSON HTTP failures retain status/headers and an uncertain outcome. Only an explicit `not_applied` outcome confirms no mutation. Managers unwrap response `data`; use `get_last_meta()` for request metadata and `client.get_last_auth_meta()` for authentication metadata. While an `initiate` with the same key is still processing, the transaction carries `operation_id` and `execution_status`; retry with the same key. A non-JSON success response or an invalid key raises `InvalidPayloadError`.
 
 ```python
 try:
     client.transactions().query({"reference": "TP-REF-123", "gateway": "mpesa"})
 except ApiError as error:
-    print(error.error_code, error.details)
+    print(error.error_code, error.error_details)
 ```
 
 ## Development

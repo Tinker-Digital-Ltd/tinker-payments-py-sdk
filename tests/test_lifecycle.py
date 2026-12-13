@@ -174,8 +174,10 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(
                 raised.exception.error_code, row["response"]["error"]["code"]
             )
+            self.assertEqual(raised.exception.details, row["response"])
             self.assertEqual(
-                raised.exception.details, row["response"]["error"].get("details")
+                raised.exception.error_details,
+                row["response"]["error"].get("details"),
             )
 
     def test_invalid_values_do_not_send(self):

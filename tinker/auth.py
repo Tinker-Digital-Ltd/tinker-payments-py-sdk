@@ -74,7 +74,7 @@ class AuthenticationManager:
                 raise ApiError(
                     self._extract_error_message(result),
                     http_status=response.status_code,
-                    body=result,
+                    details=result,
                     headers=getattr(response, "headers", {}),
                 )
 

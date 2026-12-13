@@ -115,9 +115,10 @@ class SdkTests(unittest.TestCase):
                 transactions(RawSession(200, "", status, envelope)).refunds("p")
             error = raised.exception
             self.assertEqual(
-                (error.http_status, error.error_code, error.details),
+                (error.http_status, error.error_code, error.error_details),
                 (status, "BAD", {"a": 1}),
             )
+            self.assertEqual(error.details, json.loads(envelope))
 
     def test_contract_webhook_fields(self):
         handler = TinkerClient("pk_test_123", "sk_test_123", session=FakeSession()).webhooks()
@@ -319,8 +320,9 @@ class SdkTests(unittest.TestCase):
         self.assertEqual(session.last_headers["Idempotency-Key"], "key-1")
         transactions.initiate({"amount": 1})
         self.assertNotIn("Idempotency-Key", session.last_headers)
-        with self.assertRaises(InvalidPayloadError):
-            transactions.initiate({"amount": 1}, " ")
+        for expected in (InvalidPayloadError, ValueError):
+            with self.assertRaises(expected):
+                transactions.initiate({"amount": 1}, " ")
 
     def test_subscription_ids_are_escaped_and_checkout_sends_entitlements(self):
         session = FakeSession()

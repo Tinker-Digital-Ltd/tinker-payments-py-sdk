@@ -18,14 +18,15 @@ class ApiError(TinkerError):
         message: str,
         *,
         http_status: int | None = None,
-        body: Any = None,
+        details: Any = None,
         headers: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.http_status = http_status
-        error = body.get("error") if isinstance(body, dict) else None
+        self.details = details
+        error = details.get("error") if isinstance(details, dict) else None
         error = error if isinstance(error, dict) else {}
-        self.details = error.get("details")
+        self.error_details = error.get("details")
         headers = {str(k).lower(): v for k, v in (headers or {}).items()}
         self.error_code = error.get("code")
         self.provider_code = error.get("provider_code")
@@ -39,7 +40,7 @@ class FeatureNotSupportedError(ApiError):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        info = self.details if isinstance(self.details, dict) else {}
+        info = self.error_details if isinstance(self.error_details, dict) else {}
         self.gateway = info.get("gateway")
         self.feature = info.get("feature")
         self.alternatives = info.get("alternatives") or []
@@ -49,5 +50,5 @@ class NetworkError(TinkerError):
     """Raised when request transport fails."""
 
 
-class InvalidPayloadError(TinkerError):
+class InvalidPayloadError(TinkerError, ValueError):
     """Raised when payload parsing or shape validation fails."""
