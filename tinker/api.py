@@ -312,14 +312,16 @@ class SubscriptionManager(BaseManager):
         self,
         plan_id: str | None = None,
         external_customer_id: str | None = None,
+        *,
+        limit: int | None = None,
+        status: str | None = None,
     ) -> list[dict[str, Any]]:
-        query = urlencode(
-            {
-                k: v
-                for k, v in (("plan_id", plan_id), ("external_customer_id", external_customer_id))
-                if v and v.strip()
-            }
+        filters = (("plan_id", plan_id), ("external_customer_id", external_customer_id))
+        params: dict[str, Any] = {k: v for k, v in filters if v and v.strip()}
+        params.update(
+            {k: v for k, v in (("limit", limit), ("status", status)) if v is not None}
         )
+        query = urlencode(params)
         endpoint = endpoints.SUBSCRIPTION_BASE_PATH + ("?" + query if query else "")
 
         response = self._request("GET", endpoint)

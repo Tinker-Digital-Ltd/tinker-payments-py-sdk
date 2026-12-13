@@ -75,7 +75,8 @@ class CustomerManager(BaseManager):
                     k: v
                     for k, v in (("duration", duration), ("end_time", end_time))
                     if v is not None
-                },
+                }
+                or {"lifetime": True},
             )
         )
 
@@ -179,8 +180,15 @@ class EntitlementManager(BaseManager):
 class ProductManager(BaseManager):
     PATH = endpoints.PRODUCTS_PATH
 
-    def list(self) -> list[dict[str, Any]]:
-        return _list(self._request("GET", self.PATH))
+    def list(
+        self, *, limit: int | None = None, type: str | None = None
+    ) -> list[dict[str, Any]]:
+        query = urlencode(
+            {k: v for k, v in (("limit", limit), ("type", type)) if v is not None}
+        )
+        return _list(
+            self._request("GET", self.PATH + ("?" + query if query else ""))
+        )
 
     def create(self, payload: dict[str, Any]) -> dict[str, Any]:
         return _obj(self._request("POST", self.PATH, payload))

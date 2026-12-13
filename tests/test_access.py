@@ -288,3 +288,21 @@ class AccessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GrantAndListFilterTests(unittest.TestCase):
+    def test_lifetime_grant_and_list_filters(self):
+        session = FakeSession()
+        client = TinkerClient("pk_test_x", "sk_test_x", session=session)
+        client.customers().grant_promotional_entitlement("c", "pro")
+        self.assertEqual(session.calls[-1][2], {"lifetime": True})
+        client.products().list(limit=5, type="one_time")
+        self.assertTrue(
+            session.calls[-1][1].endswith("merchant/products?limit=5&type=one_time")
+        )
+        client.subscriptions().list(limit=500, status="active")
+        self.assertTrue(
+            session.calls[-1][1].endswith(
+                "merchant/subscriptions?limit=500&status=active"
+            )
+        )

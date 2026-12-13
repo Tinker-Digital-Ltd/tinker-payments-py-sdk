@@ -182,6 +182,7 @@ subs.create(
     }
 )
 subs.list(plan_id="plan_123", external_customer_id="cust_123")
+subs.list(limit=50, status="active")  # limit 1-500; without it all are returned
 subs.update_plan("plan_123", {"name": "Pro", "amount": 1000, "currency": "KES", "intervals": ["monthly"]})
 subs.delete_plan("plan_123")
 subs.list_invoices(subscription_id="sub_123", page=1, page_size=25)  # all arguments optional
@@ -286,7 +287,7 @@ pro = customers.get_entitlement("cust_123", "pro")
 if pro["is_active"]:
     ...  # grant access
 
-customers.grant_promotional_entitlement("cust_123", "pro", duration="P1W")  # or end_time=RFC3339, not both; neither grants access until revoked
+customers.grant_promotional_entitlement("cust_123", "pro", duration="P1W")  # or end_time=RFC3339, not both; neither sends lifetime: true, access until revoked
 customers.revoke_promotional_entitlements("cust_123", "pro")
 customers.alias("cust_123", "anon_456")
 customers.transfer("anon_456", "cust_123")
@@ -301,6 +302,7 @@ Catalogue and reporting:
 pro = client.entitlements().create({"identifier": "pro", "display_name": "Pro"})
 client.entitlements().attach_products(pro["id"], [product_id])  # also detach_products, list, get, update, delete
 client.products().create({"name": "Credit pack", "price": 5, "currency": "USD", "access_period": "P30D"})  # list, get, update
+client.products().list(limit=50, type="one_time")  # or "subscription"; limit 1-500
 client.offerings().create({"identifier": "default", "is_current": True, "packages": [{"identifier": "monthly", "product_id": product_id}]})  # list, get, update, delete
 client.experiments().create({"name": "Price test", "control_offering_id": a, "treatment_offering_id": b})  # list, get, stop; an experiment's offering IDs are None once the offering is deleted, and results include revenue_by_currency per variant
 client.integrations().put("slack", {"secret": webhook_url, "enabled": True})  # list, delete, test (kind: slack, segment, mixpanel)
