@@ -7,7 +7,7 @@ import time
 from typing import Any
 
 from .configuration import Configuration
-from .exceptions import ApiError, NetworkError
+from .exceptions import ApiError, InvalidPayloadError, NetworkError
 from .models import ApiMeta
 
 requests: Any
@@ -62,19 +62,21 @@ class AuthenticationManager:
             )
             try:
                 result = response.json() if response.text else {}
-            except ValueError:
+            except ValueError as exc:
                 if response.status_code < 400:
-                    raise
+                    raise InvalidPayloadError(f"Invalid JSON response: {exc}") from exc
                 result = {}
 
-            if response.status_code >= 400:
+            auth_data = self._extract_auth_data(result)
+            if response.status_code >= 400 or (
+                isinstance(result, dict) and result.get("success") is False
+            ):
                 raise ApiError(
                     self._extract_error_message(result),
                     http_status=response.status_code,
-                    details=result,
+                    body=result,
                     headers=getattr(response, "headers", {}),
                 )
-            auth_data = self._extract_auth_data(result)
 
             token = auth_data.get("token")
             if not token:
@@ -84,7 +86,7 @@ class AuthenticationManager:
             expires_in = int(auth_data.get("expires_in", 3600))
             self._expires_at = int(time.time()) + expires_in
             return self._token
-        except ApiError:
+        except (ApiError, InvalidPayloadError):
             raise
         except Exception as exc:
             raise NetworkError(f"Failed to authenticate: {exc}") from exc
@@ -94,9 +96,6 @@ class AuthenticationManager:
             self._last_meta = ApiMeta.from_dict(
                 result.get("meta") if isinstance(result.get("meta"), dict) else {}
             )
-
-            if result.get("success") is False:
-                raise ApiError(self._extract_error_message(result))
 
             data = result.get("data", {})
             return data if isinstance(data, dict) else {}

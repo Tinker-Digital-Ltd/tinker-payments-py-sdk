@@ -3,11 +3,13 @@
 import math
 from urllib.parse import quote
 
+from .exceptions import InvalidPayloadError
+
 
 def idempotency_headers(key: str) -> dict[str, str]:
     normalized = key.strip()
     if not normalized or len(normalized.encode("utf-8")) > 255:
-        raise ValueError("Idempotency-Key must contain 1 to 255 UTF-8 bytes")
+        raise InvalidPayloadError("Idempotency-Key must contain 1 to 255 UTF-8 bytes")
     return {"Idempotency-Key": normalized}
 
 

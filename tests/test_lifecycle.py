@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from test_managed_billing import BillingSession
 
+from tinker.exceptions import InvalidPayloadError
 from tinker import Gateways, PaymentStatus, TinkerClient
 from tinker.exceptions import ApiError, FeatureNotSupportedError
 
@@ -173,13 +174,15 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(
                 raised.exception.error_code, row["response"]["error"]["code"]
             )
-            self.assertEqual(raised.exception.details, row["response"])
+            self.assertEqual(
+                raised.exception.details, row["response"]["error"].get("details")
+            )
 
     def test_invalid_values_do_not_send(self):
         session = BillingSession()
         client = TinkerClient("public", "secret", session=session)
         for key in ["", " ", "é" * 128]:
-            with self.assertRaises(ValueError):
+            with self.assertRaises(InvalidPayloadError):
                 client.transactions().cancel_checkout(
                     "payment", {"reason": "stop"}, key
                 )

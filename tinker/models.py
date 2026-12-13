@@ -53,6 +53,8 @@ class Transaction:
     initiation_data: dict[str, Any] | None = None
     query_data: dict[str, Any] | None = None
     callback_data: dict[str, Any] | None = None
+    operation_id: str | None = None
+    execution_status: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> Transaction:
@@ -72,7 +74,12 @@ class Transaction:
                 callback_data=data,
             )
 
-        return cls(status=_status(data))
+        execution_status = data.get("execution_status")
+        return cls(
+            status=_status(data),
+            operation_id=data.get("operation_id") if execution_status else None,
+            execution_status=execution_status,
+        )
 
     def is_successful(self) -> bool:
         return self.status == "success"

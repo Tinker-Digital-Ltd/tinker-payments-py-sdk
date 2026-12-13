@@ -18,14 +18,14 @@ class ApiError(TinkerError):
         message: str,
         *,
         http_status: int | None = None,
-        details: Any = None,
+        body: Any = None,
         headers: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.http_status = http_status
-        self.details = details
-        error = details.get("error") if isinstance(details, dict) else None
+        error = body.get("error") if isinstance(body, dict) else None
         error = error if isinstance(error, dict) else {}
+        self.details = error.get("details")
         headers = {str(k).lower(): v for k, v in (headers or {}).items()}
         self.error_code = error.get("code")
         self.provider_code = error.get("provider_code")
@@ -39,9 +39,7 @@ class FeatureNotSupportedError(ApiError):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        error = self.details.get("error") if isinstance(self.details, dict) else None
-        info = error.get("details") if isinstance(error, dict) else None
-        info = info if isinstance(info, dict) else {}
+        info = self.details if isinstance(self.details, dict) else {}
         self.gateway = info.get("gateway")
         self.feature = info.get("feature")
         self.alternatives = info.get("alternatives") or []

@@ -11,7 +11,12 @@ from . import endpoints
 from . import lifecycle as lc
 from .auth import AuthenticationManager
 from .configuration import Configuration
-from .exceptions import ApiError, FeatureNotSupportedError, NetworkError
+from .exceptions import (
+    ApiError,
+    FeatureNotSupportedError,
+    InvalidPayloadError,
+    NetworkError,
+)
 from .lifecycle_helpers import idempotency_headers, payment_path, positive_amount
 from .managed_checkout import ManagedCheckout, unix_seconds
 from .models import ApiMeta, Transaction
@@ -71,9 +76,9 @@ class BaseManager:
             )
             try:
                 result = response.json() if response.text else {}
-            except ValueError:
+            except ValueError as exc:
                 if response.status_code < 400:
-                    raise
+                    raise InvalidPayloadError(f"Invalid JSON response: {exc}") from exc
                 result = {}
 
             if response.status_code >= 400:
@@ -93,7 +98,7 @@ class BaseManager:
                 return {"value": payload}
 
             return result if isinstance(result, (dict, list)) else {}
-        except ApiError:
+        except (ApiError, InvalidPayloadError):
             raise
         except Exception as exc:
             raise NetworkError(f"Failed to communicate with Tinker API: {exc}") from exc
@@ -105,7 +110,7 @@ class BaseManager:
         return cls(
             self._extract_error_message(result),
             http_status=response.status_code,
-            details=result,
+            body=result,
             headers=getattr(response, "headers", {}),
         )
 
@@ -121,12 +126,24 @@ class BaseManager:
         return "Unknown error"
 
 
+_INITIATE_WIRE_NAMES = {
+    "productId": "product_id",
+    "externalCustomerId": "external_customer_id",
+    "presentedOfferingId": "presented_offering_id",
+}
+
+
 class TransactionManager(BaseManager):
     def initiate(self, payload: dict[str, Any], key: str | None = None) -> Transaction:
+        body = dict(payload)
+        for name, wire_name in _INITIATE_WIRE_NAMES.items():
+            if name in body:
+                value = body.pop(name)
+                body.setdefault(wire_name, value)
         response = self._request(
             "POST",
             endpoints.PAYMENT_INITIATE_PATH,
-            payload,
+            body,
             None if key is None else idempotency_headers(key),
         )
         if not isinstance(response, dict):

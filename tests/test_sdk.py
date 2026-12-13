@@ -4,7 +4,7 @@ import json
 import unittest
 
 from tinker import ManagedCheckout, TinkerClient
-from tinker.exceptions import ApiError
+from tinker.exceptions import ApiError, InvalidPayloadError
 
 
 class FakeResponse:
@@ -53,7 +53,72 @@ class FakeSession:
         )
 
 
+class Raw:
+    def __init__(self, status_code, text):
+        self.status_code = status_code
+        self.text = text
+        self.headers = {}
+
+    def json(self):
+        return json.loads(self.text)
+
+
+class RawSession:
+    def __init__(self, status, text, token_status=200, token='{"token": "t"}'):
+        self.response = Raw(status, text)
+        self.token = Raw(token_status, token)
+
+    def post(self, url, **_):
+        return self.token
+
+    def request(self, method, url, json=None, **_):
+        self.body = json
+        return self.response
+
+
+def transactions(session):
+    return TinkerClient("pk_test_123", "sk_test_123", session=session).transactions()
+
+
 class SdkTests(unittest.TestCase):
+    def test_initiate_wire_names_and_still_processing(self):
+        session = RawSession(
+            202,
+            '{"success": true, "data": {"operation_id": "op", '
+            '"execution_status": "processing", "retry_allowed": false}}',
+        )
+        result = transactions(session).initiate(
+            {"productId": "p", "externalCustomerId": "c", "presentedOfferingId": "o"}
+        )
+        self.assertEqual(
+            session.body,
+            {
+                "product_id": "p",
+                "external_customer_id": "c",
+                "presented_offering_id": "o",
+            },
+        )
+        self.assertEqual(
+            (result.operation_id, result.execution_status), ("op", "processing")
+        )
+
+    def test_non_json_success_is_invalid_and_empty_is_not(self):
+        for session in (RawSession(200, "<html>"), RawSession(200, "", 200, "<html>")):
+            with self.assertRaises(InvalidPayloadError):
+                transactions(session).refunds("p")
+        transactions(RawSession(200, "")).refunds("p")
+
+    def test_token_failure_carries_status_and_code(self):
+        envelope = '{"success": false, "error": {"code": "BAD", "details": {"a": 1}}}'
+        for status in (401, 200):
+            with self.assertRaises(ApiError) as raised:
+                transactions(RawSession(200, "", status, envelope)).refunds("p")
+            error = raised.exception
+            self.assertEqual(
+                (error.http_status, error.error_code, error.details),
+                (status, "BAD", {"a": 1}),
+            )
+
     def test_contract_webhook_fields(self):
         handler = TinkerClient("pk_test_123", "sk_test_123", session=FakeSession()).webhooks()
         cases = (
@@ -254,7 +319,7 @@ class SdkTests(unittest.TestCase):
         self.assertEqual(session.last_headers["Idempotency-Key"], "key-1")
         transactions.initiate({"amount": 1})
         self.assertNotIn("Idempotency-Key", session.last_headers)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(InvalidPayloadError):
             transactions.initiate({"amount": 1}, " ")
 
     def test_subscription_ids_are_escaped_and_checkout_sends_entitlements(self):
